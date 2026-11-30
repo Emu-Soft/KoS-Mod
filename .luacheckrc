@@ -6,8 +6,11 @@ globals = {
 	"KainUIForeverKoS", "BHGKillListStandalone", "hash_SlashCmdList",
 	"BHGKillListDB", "SlashCmdList", "StaticPopupDialogs",
 	"SLASH_BHGKILLLIST1", "SLASH_BHGKILLLIST2",
+	"SLASH_BHGGUILDMAP1", "SLASH_BHGGUILDMAP2",
 }
 read_globals = {
+	-- GuildMap.lua (shared with K-UI)
+	"CreateVector2D", "WorldMapFrame", "C_Minimap", "Minimap", "GetMinimapShape", "GetPlayerFacing",
 	"C_CVar", "GetCVar", "SetCVar", "GetNumGroupMembers", "IsInInstance", "IsInRaid", "PlaySoundFile",
 	"UnitAffectingCombat", "UnitIsDeadOrGhost",
 	"ACCEPT",

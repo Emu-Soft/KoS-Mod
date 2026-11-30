@@ -14,3 +14,4 @@ Stats.lua
 Blacklist.lua
 UI.lua
 Commands.lua
+GuildMap.lua

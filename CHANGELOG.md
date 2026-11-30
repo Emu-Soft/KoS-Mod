@@ -2,6 +2,11 @@
 
 Newest first. Each version has up to three sections: New, Changed, Fixed. The release button builds each GitHub release's description from this file.
 
+## Unreleased
+
+### New
+- Guildmates on your map. Guild members who run the Kill List or K-UI show as class-coloured dots on the world map and minimap, updated once a second, and they see you. Nothing is shared inside dungeons, raids, battlegrounds or arenas. It works with OpenMap's map, and guildmates who use Zmap see you and show on yours. `/gmap off` turns it off (and hides guildmates), `/gmap on` turns it back on, `/gmap status` shows who is sharing. When K-UI is installed too, K-UI's copy does the sharing and this one stays quiet, so nothing is sent twice.
+
 ## 1.4.1
 
 ### New
