@@ -61,6 +61,7 @@ read_globals = {
 	"UnitIsUnit",
 	"UnitLevel",
 	"UnitName",
+	"GetUnitName",
 	"UnitRace",
 	"YES",
 	"bit",
