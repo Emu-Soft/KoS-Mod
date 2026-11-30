@@ -2,7 +2,7 @@
 
 Newest first. Each version has up to three sections: New, Changed, Fixed. The release button builds each GitHub release's description from this file.
 
-## Unreleased
+## 1.4.1
 
 ### New
 - `/kos me` shows your own full name and what your guild sees. `/kos surname Name` looks up someone's surname (on its own, your target's), and `/kos surnames` lists every guildmate's full name the kill list knows.
