@@ -66,7 +66,10 @@ local function GuildKeys()
 	for i = 1, math.min(count, 1000) do
 		local full = Call(GetGuildRosterInfo, i)
 		local n, r = ns.SplitName(PlainText(full))
-		if n then guildKeys[ns.Key(n, r or ns.MyRealm())] = true end
+		if n then
+			guildKeys[ns.Key(n, r or ns.MyRealm())] = true
+			ns.LearnSurname(n, r) -- the roster writes "Name-Surname"
+		end
 	end
 	return guildKeys
 end
@@ -76,6 +79,9 @@ ns.On("PLAYER_GUILD_UPDATE", function() guildKeysDirty = true end)
 function ns.IsGuildmate(key)
 	return GuildKeys()[key] or false
 end
+
+-- Reads the guild roster now (it also fills in guildmates' surnames).
+function ns.ReadRoster() GuildKeys() end
 
 -- Read from the unit as the other side (or hostile when the side is unknown).
 function ns.IsEnemy(info)
@@ -90,7 +96,7 @@ function ns.IsAlly(info)
 	local key = ns.Key(info.name, info.realm or ns.MyRealm())
 	if ns.allies[key] or GuildKeys()[key] then return true end
 	local who, who2 = info.name, nil
-	if info.realm and info.realm:lower() ~= ns.MyRealm():lower() then
+	if not ns.IsJunkRealm(info.realm) then
 		who, who2 = info.name .. "-" .. info.realm, info.name .. " " .. info.realm
 	end
 	if Call(UnitInParty, who) or Call(UnitInRaid, who) then return true end
@@ -228,8 +234,7 @@ local allyNoted = {} -- key -> true once told that a listed player is on our sid
 local WHERE_EVERY = 5 -- seconds between "last seen at" updates for a player in view
 
 local function Seen(info, fromCombatLog)
-	local key = ns.Key(info.name, info.realm)
-	local e = ns.Get(key)
+	local e, key = ns.LookUp(ns.Get, info.name, info.realm)
 	if info.ally then
 		-- On the list but on our side (added by mistake, or by an older
 		-- version): no warning, just a one-time note on how to take them off.
@@ -553,8 +558,7 @@ local function OnUnitTooltip(tooltip)
 	if type(unit) ~= "string" then return end
 	local info = ns.ReadUnit(unit)
 	if not info then return end
-	local key = ns.Key(info.name, info.realm)
-	local e = ns.Get(key)
+	local e, key = ns.LookUp(ns.Get, info.name, info.realm)
 	local g = not e and not info.ally and ns.GetGuild(info.guild)
 	if e then
 		tooltip:AddLine("Kill on sight" .. (e.w and (": " .. e.w) or ""), 1, 0.15, 0.15, true)
@@ -563,7 +567,7 @@ local function OnUnitTooltip(tooltip)
 		tooltip:AddLine("Kill on sight: the whole guild <" .. g.n .. ">" .. (g.w and (": " .. g.w) or ""), 1, 0.15, 0.15, true)
 		tooltip:AddLine("BH&G Kill List, added by " .. ns.SenderName(g.b), 0.6, 0.6, 0.6)
 	end
-	local black = not ns.IsEnemy(info) and ns.GetBlack(key)
+	local black = not ns.IsEnemy(info) and ns.LookUp(ns.GetBlack, info.name, info.realm)
 	if black then
 		tooltip:AddLine("On the guild Blacklist: " .. (black.w or "no reason given"), 1, 0.6, 0.1, true)
 		tooltip:AddLine("BH&G Kill List, added by " .. ns.SenderName(black.b), 0.6, 0.6, 0.6)
@@ -602,7 +606,7 @@ local function MenuTarget(contextData)
 	if not n then return nil end
 	local server = PlainText(contextData.server)
 	if server then realm = server:gsub("[%s%-]", "") end
-	if ns.Key(n, realm) == ns.MyFullName():lower() then return nil end
+	if ns.IsMe(n, realm) then return nil end
 	return { name = n, realm = realm }
 end
 

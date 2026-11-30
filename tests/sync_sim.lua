@@ -82,6 +82,7 @@ local function MakeEnv(c)
     GetNormalizedRealmName = function() return "Forever" end,
     GetRealmName = function() return "Forever" end,
     UnitName = function(u) if u == "player" then return c.name end end,
+    GetUnitName = function(u) if u == "player" then return c.fullName or c.name end end,
     UnitExists = function() return false end,
     IsInGuild = function() return true end,
     InCombatLockdown = function() return false end,
@@ -210,7 +211,7 @@ local function Run(seconds)
       local m = table.remove(bus, idx)
       for _, c in pairs(online) do
         -- the guild channel echoes to the sender too
-        Fire(c, "CHAT_MSG_ADDON", m.prefix, m.text, "GUILD", m.from.name .. "-Forever")
+        Fire(c, "CHAT_MSG_ADDON", m.prefix, m.text, "GUILD", m.from.sender or (m.from.name .. "-Forever"))
       end
     end
   end
@@ -397,8 +398,8 @@ for _, l in ipairs(S2.log) do if l:find("Gankboy") and l:find("spotted by P1") a
 Check(warned, "P1 got the kill-on-sight warning")
 Check(heard, "P2 was told where P1 spotted him")
 local fullNames = false
-for _, l in ipairs(S2.log) do if l:find("Gankboy Forever", 1, true) and l:find("spotted by P1 Forever", 1, true) then fullNames = true end end
-Check(fullNames, "players are shown by their full name, realm included, even on our own realm")
+for _, l in ipairs(S2.log) do if l:find("Gankboy", 1, true) and l:find("spotted by P1", 1, true) and not l:find("Forever", 1, true) then fullNames = true end end
+Check(fullNames, "the server's name is never shown as a surname")
 local kosSound = false
 for _, snd in ipairs(S1.sounds) do if snd == "detected-kos" then kosSound = true end end
 Check(kosSound, "P1 heard the kill-on-sight sound")
@@ -812,6 +813,56 @@ if OLD_DIR then
   L1.ns.AddBlack({ name = "Lateleaver", realm = "Forever" }, "x") Add(L1, "Lateenemy", "y") Run(10)
   Check(Has(O, "Lateenemy") and AllSame(nil, true), "an older version keeps syncing players next to the Blacklist")
 end
+
+---------------------------------------------------------------- scenario 12
+print("== 12. Forever surnames")
+-- How Forever writes names: the game's server name is internal, guild
+-- messages come from "Name Surname-Unknown", GetUnitName("player", true)
+-- gives "Name Surname", the roster "Name-Surname".
+clients.Sabine = { name = "Sabine", fullName = "Sabine Felfingers", sender = "Sabine Felfingers-Unknown" }
+clients.Kainx = { name = "Kainx", fullName = "Kainx Mercer", sender = "Kainx Mercer-Unknown" }
+clients.Nolan = { name = "Nolan", fullName = "Nolan Smith" } -- sender "Nolan-Forever": surname only from its N message
+local SA, KX = Login("Sabine"), Login("Kainx")
+local NO = Login("Nolan")
+Run(120)
+local kn = KX.ns
+Check(kn.MyFullName() == "Kainx-Mercer", "your own name goes out with your surname, not the server's name")
+Check(kn.SenderName("Kainx-Forever") == "Kainx Mercer" and kn.SenderName("Kainx-Unknown") == "Kainx Mercer",
+  "your old 'added by' (Name-<server name> or Name-Unknown) shows your surname")
+Check(kn.SenderName("Sabine felfingers Unknown") == "Sabine Felfingers", "\"Sabine felfingers Unknown\" shows as Sabine Felfingers")
+Check(kn.SenderName("Sabine-Forever") == "Sabine Felfingers", "a guildmate's surname is learned from their messages")
+Check(kn.SenderName("Nolan-Forever") == "Nolan Smith", "a guildmate's surname is learned from their N message")
+Check(kn.FullName("Zug", "Forever") == "Zug" and kn.FullName("Zug", "Unknown") == "Zug" and kn.FullName("Zug", "CAMWOWAU1Realm2PvP") == "Zug",
+  "the server's name and Unknown are never shown")
+Check(kn.FullName("Anchor", "Strong") == "Anchor Strong", "an enemy's surname is shown")
+Check(kn.IsMe("Kainx", "Mercer") and kn.IsMe("Kainx", "Unknown") and kn.IsMe("Kainx") and not kn.IsMe("Kainx", "Other")
+  and not kn.IsMe("Sabine", "Felfingers"), "you are recognised by first name and surname")
+local merged = kn.sync.merged
+kn.Add({ name = "Surnamegank", realm = "Bad" }, "test") Run(10)
+local se = SA.ns.Get(SA.ns.Key("Surnamegank", "Bad"))
+Check(se and se.b == "Kainx-Mercer" and SA.ns.SenderName(se.b) == "Kainx Mercer", "an entry you add says it was added by your full name")
+Check(kn.sync.merged == merged, "your own messages, from Name Surname-Unknown, are recognised as yours")
+-- Added by first name only: still found when seen with a surname.
+kn.Add({ name = "Firstonly" }, "typed by first name") Run(5)
+local found = kn.LookUp(kn.Get, "Firstonly", "Somesurname")
+Check(found and found.n == "Firstonly", "a player added by first name only is found once seen in full")
+KX.log = {}
+Slash(KX, "surname Sabine") Slash(KX, "surname Firstonly") Slash(KX, "me") Slash(KX, "surnames") Slash(KX, "surname")
+Check(Said(KX, "Sabine Felfingers", "guild"), "/kos surname <name> finds a guildmate's full name")
+Check(Said(KX, "you are", "Kainx Mercer"), "/kos me says your full name")
+Check(Said(KX, "Nolan Smith"), "/kos surnames lists guildmates")
+-- Saved "last seen by" names from before are cleaned at login.
+local oldDB = { entries = {
+  ["anchor-strong"] = { n = "Anchor", r = "Strong", t = 1700000000, a = 1700000000, b = "Sabine-CAMWOWAU1Realm2PvP", sb = "Sabine felfingers Unknown" },
+  ["sol-emn"] = { n = "Sol", r = "Emn", t = 1700000000, a = 1700000000, b = "Kainx-Unknown", sb = "Kainx CAMWOWAU1Realm2PvP" },
+} }
+clients.Kainy = { name = "Kainy", fullName = "Kainy Mercer" }
+local KY = Login("Kainy", oldDB)
+local a1, s1 = KY.ns.db.entries["anchor-strong"], KY.ns.db.entries["sol-emn"]
+Check(a1.sb == "Sabine Felfingers" and s1.sb == "Kainx", "saved \"last seen by\" names lose the server name and Unknown")
+Check(a1.b == "Sabine-CAMWOWAU1Realm2PvP", "the shared 'added by' is left as it was (so every copy keeps the same list)")
+Run(120)
+Check(AllSame(), "everyone in sync after the surname changes")
 
 local errs = 0
 for _, c in pairs(clients) do if c.ns then errs = errs + Errors(c) end end

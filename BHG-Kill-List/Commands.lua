@@ -11,7 +11,7 @@ local _, ns = ...
 local HELP = {
 	"/kos - open the kill list",
 	"/kos add - add your target (asks for a reason)",
-	"/kos add <name> [reason] - add someone by name (Name, or Name-Realm for someone from elsewhere)",
+	"/kos add <name> [reason] - add someone by name (Name-Surname, or just Name)",
 	"/kos remove <name> - take someone off the list (for everyone)",
 	"/kos reason <name> <reason> - change someone's reason",
 	"/kos check <name> - is this player (or guild) on the list?",
@@ -30,6 +30,9 @@ local HELP = {
 	"/kos plates - turn on enemy nameplates (spots enemies as soon as they're in range)",
 	"/kos options - open the options",
 	"/kos sync - compare lists with the guild now",
+	"/kos me - your own full name, and what your guild sees",
+	"/kos surname <name> - look up someone's full name (no name: your target, or you)",
+	"/kos surnames - every guildmate's full name the kill list knows",
 	"/kos test - show a test warning",
 	"/kos move - move the warning",
 	"/kos status - what the addon can see (for bug reports)",
@@ -187,6 +190,104 @@ local function BlackCommand(rest)
 	end
 end
 
+-----------------------------------------------------------------------
+-- Surnames (/kos me, /kos surname, /kos surnames)
+-----------------------------------------------------------------------
+
+local function Me()
+	local raw
+	if GetUnitName then
+		local ok, full = pcall(GetUnitName, "player", true)
+		raw = ok and ns.PlainText(full) or nil
+	end
+	local surname = ns.MySurname()
+	if surname then
+		ns.Print("you are |cffffd200" .. ns.MyName() .. " " .. surname .. "|r. Your guild sees you as "
+			.. ns.MyName() .. " " .. surname .. " (sent with every sync).")
+	else
+		ns.Print("you are |cffffd200" .. ns.MyName() .. "|r; the game hasn't given your surname yet. Try again in a moment.")
+	end
+	ns.Print("the game's full name for you: \"" .. tostring(raw) .. "\"; its server name (not shown anywhere): " .. ns.MyRealm() .. ".")
+end
+
+-- Everyone called name that the kill list knows of: "Name Surname" -> where from.
+local function Lookup(name)
+	local want = name:lower()
+	local found, order = {}, {}
+	local function Add(full, from)
+		if not found[full] then
+			found[full] = {}
+			order[#order + 1] = full
+		end
+		found[full][from] = true
+	end
+	if ns.IsMe(name) and ns.MySurname() then Add(ns.MyName() .. " " .. ns.MySurname(), "you") end
+	local okCount, count = pcall(GetNumGuildMembers or function() return 0 end)
+	count = okCount and tonumber(ns.Plain(count)) or 0
+	for i = 1, (GetGuildRosterInfo and math.min(count, 1000) or 0) do
+		local ok, full = pcall(GetGuildRosterInfo, i)
+		local n, s = ns.ParseName(ok and full or nil)
+		if n and n:lower() == want then Add(s and (n .. " " .. s) or n, "guild roster") end
+	end
+	local known = ns.KnownSurname(name)
+	if known then Add(ns.ProperName(name) .. " " .. known, "guild") end
+	local function Scan(list, label)
+		for _, e in pairs(list or {}) do
+			if type(e) == "table" and type(e.n) == "string" and e.n:lower() == want and not e.x then
+				Add(ns.FullName(e.n, e.r), label)
+			end
+		end
+	end
+	Scan(ns.db.entries, "kill list")
+	Scan(ns.db.black, "Blacklist")
+	Scan(ns.db.enemies, "seen")
+	for _, n in pairs(ns.nearby or {}) do
+		if type(n.name) == "string" and n.name:lower() == want then Add(ns.FullName(n.name, n.realm), "nearby") end
+	end
+	return found, order
+end
+
+local function Surname(rest)
+	if rest == "" then
+		local ok, isPlayer = pcall(UnitIsPlayer, "target")
+		isPlayer = ok and ns.Plain(isPlayer)
+		if not isPlayer then Me() return end
+		local okN, full = pcall(GetUnitName or UnitName, "target", true)
+		local n, s = ns.ParseName(okN and full or nil)
+		if not n then ns.Print("the game is hiding your target's name right now.") return end
+		ns.Print("your target is |cffffd200" .. (s and (n .. " " .. s) or n) .. "|r"
+			.. (s and "." or " (the game isn't giving their surname)."))
+		return
+	end
+	local name = ns.ParseName(rest)
+	if not name then ns.Print("usage: /kos surname <name>") return end
+	ns.ReadRoster()
+	local found, order = Lookup(name)
+	if #order == 0 then
+		ns.Print("no surname known for " .. name .. ". Target or mouse over them, or have them log in with the kill list on.")
+		return
+	end
+	table.sort(order)
+	for _, full in ipairs(order) do
+		local from = {}
+		for f in pairs(found[full]) do from[#from + 1] = f end
+		table.sort(from)
+		ns.Print("|cffffd200" .. full .. "|r |cff999999(" .. table.concat(from, ", ") .. ")|r")
+	end
+end
+
+local function Surnames()
+	ns.ReadRoster()
+	local out = {}
+	for first, surname in pairs(ns.db.people or {}) do
+		out[#out + 1] = ns.ProperName(first) .. (surname and (" " .. surname) or " (two people share this name)")
+	end
+	table.sort(out)
+	if #out == 0 then ns.Print("no guildmates' surnames known yet.") return end
+	ns.Print(#out .. " guildmates' full names known:")
+	for _, line in ipairs(out) do print("  " .. line) end
+end
+
 local function Handler(msg)
 	if not ns.db then return end
 	msg = (msg or ""):match("^%s*(.-)%s*$")
@@ -257,6 +358,12 @@ local function Handler(msg)
 		else
 			ns.Print("you need to be in a guild to sync.")
 		end
+	elseif cmd == "me" or cmd == "whoami" then
+		Me()
+	elseif cmd == "surname" or cmd == "name" then
+		Surname(rest)
+	elseif cmd == "surnames" then
+		Surnames()
 	elseif cmd == "test" then
 		ns.TestAlert()
 	elseif cmd == "move" then

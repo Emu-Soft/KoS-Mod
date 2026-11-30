@@ -11,6 +11,7 @@ Messages (prefix BHGKOS1, one line each, at most 250 bytes):
   B~<i>~<digest>       "here is my bucket i", followed by its D messages
   D~<entry>^<entry>... entries (several per message)
   S~<name>~<realm>~<zone>   "I just spotted this listed player here"
+  N~<name>~<surname>   "my full name is ..." (sent with H; 1.4.1 and later)
 
 Listed guilds travel the same way as one extra bucket, number 17:
   G~<guild entry>      a change to a listed guild
@@ -208,6 +209,7 @@ function ns.SendHello()
 	Send("H~" .. HashList(ns.BucketHashes()))
 	Send("Q~" .. ns.ToB36(ns.GuildDigest()))
 	Send("W~" .. HashList(ns.BlackHashes()))
+	ns.SendMyName()
 	return true
 end
 
@@ -233,6 +235,16 @@ local function SendBucket(i)
 		end
 	end
 	if #chunk > 0 then Send(kind .. table.concat(chunk, "^"), i) end
+end
+
+-- "N~<name>~<surname>": my full name, straight from the game, so
+-- guildmates show me by it. Sent with every hello; versions from before
+-- 1.4.1 ignore it.
+function ns.SendMyName()
+	local surname = ns.MySurname()
+	if not surname or not IsInGuild() then return false end
+	Send("N~" .. ns.MyName() .. "~" .. surname)
+	return true
 end
 
 function ns.SendSighting(e, zone)
@@ -314,12 +326,11 @@ end
 -- Receiving
 -----------------------------------------------------------------------
 
+-- Was this message sent by me? Senders arrive as "Name Surname-Unknown"
+-- on Forever ("Name-Realm" elsewhere).
 local function IsMe(sender)
 	if type(sender) ~= "string" then return true end
-	local me = ns.MyFullName():lower()
-	local s = sender:lower()
-	if not s:find("-", 1, true) then s = s .. "-" .. ns.MyRealm():lower() end
-	return s == me
+	return ns.IsMe(ns.ParseName(sender))
 end
 
 -- Message kind -> how to read its entries and merge them.
@@ -377,7 +388,7 @@ local function OnMessage(text, sender)
 			if offers[i] then offers[i][digest] = true end
 			-- Two of us started the same bucket at once: the one whose
 			-- name sorts first carries on, the other stops.
-			if inFlight[i] == digest and sender:lower() < ns.MyFullName():lower() then
+			if inFlight[i] == digest and ns.SenderName(sender):lower() < ns.SenderName(ns.MyFullName()):lower() then
 				DropQueuedBucket(i)
 				inFlight[i] = nil
 			end
@@ -393,6 +404,14 @@ local function OnMessage(text, sender)
 			if theirs[i] ~= mine[i] then Offer(players and i or (GUILD_BUCKET + i)) end
 		end
 
+	elseif kind == "N" then
+		local name, surname = body:match("^([^~]+)~([^~]+)$")
+		local fromName = ns.ParseName(sender)
+		-- Only a name that matches who sent it.
+		if name and fromName and name:lower() == fromName:lower() then
+			ns.LearnSurname(fromName, PlainText(surname))
+		end
+
 	elseif kind == "S" then
 		local name, realm, zone = body:match("^([^~]+)~([^~]+)~(.*)$")
 		if name then
@@ -405,6 +424,8 @@ ns.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
 	prefix, text, channel, sender = Plain(prefix), Plain(text), Plain(channel), Plain(sender)
 	if prefix ~= COMM_PREFIX or type(text) ~= "string" or channel ~= CHANNEL then return end
 	if not ns.db or IsMe(sender) then return end
+	local fromName, fromSurname = ns.ParseName(sender)
+	if fromSurname then ns.LearnSurname(fromName, fromSurname) end
 	OnMessage(text, sender)
 end)
 

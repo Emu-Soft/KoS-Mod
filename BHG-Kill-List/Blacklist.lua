@@ -44,7 +44,7 @@ local function WhyNot(info)
 	if type(info) ~= "table" or type(info.name) ~= "string" then return "that isn't a player name." end
 	local key = ns.Key(info.name, info.realm)
 	local name = ns.FullName(info.name, info.realm)
-	if key == ns.MyFullName():lower() then return "you can't put yourself on the Blacklist." end
+	if ns.IsMe(info.name, info.realm) then return "you can't put yourself on the Blacklist." end
 	if ns.IsEnemy(info) then
 		return name .. " is on the other side. The Blacklist is for players on ours; enemies go on the kill list."
 	end
@@ -162,7 +162,7 @@ local pending, quietUntil = nil, 0
 
 local function Left(key, info)
 	if not ns.Setting("leavePrompt") or not InDungeon() then return end
-	if ns.GetBlack(key) or ns.IsGuildmate(key) or key == ns.MyFullName():lower() then return end
+	if ns.GetBlack(key) or ns.IsGuildmate(key) or ns.IsMyKey(key) then return end
 	if pending and pending.key == key then return end -- the same leave, heard twice
 	local now = GetTime()
 	if pending or now < quietUntil then
@@ -189,14 +189,13 @@ local function ReadGroup()
 	local raid = Call(IsInRaid)
 	local last, prefix = math.min(count - 1, 4), "party"
 	if raid then last, prefix = math.min(count, 40), "raid" end
-	local me = ns.MyFullName():lower()
 	for i = 1, last do
 		local unit = prefix .. i
 		local name, realm = Call(UnitName, unit)
 		if type(name) == "string" and name ~= "" and name ~= UNKNOWNOBJECT and name ~= UNKNOWN then
 			if type(realm) ~= "string" or realm == "" then realm = nil end
 			local key = ns.Key(name, realm)
-			if key ~= me then
+			if not ns.IsMe(name, realm) then
 				local _, class = Call(UnitClass, unit)
 				members[key] = { name = name, realm = realm or ns.MyRealm(), class = class, guild = Call(GetGuildInfo, unit), ally = true }
 			end

@@ -52,7 +52,7 @@ To update, replace the `BHG-Kill-List` folder with the one from the newest relea
 
 - **Right-click** a player's name in chat, their portrait or their nameplate menu and pick **Add to BH&G Kill List**.
 - **Target them** and type `/kos add`, or click **Add target** in the list window.
-- **By name:** `/kos add Name a reason`, or **Add by name** in the list window. Players from another realm are `Name-Realm`.
+- **By name:** `/kos add Name a reason`, or **Add by name** in the list window. Add their surname to be exact: `/kos add Name-Surname a reason`.
 
 You'll be asked for a reason. It's optional, but it's what the whole guild sees when that player shows up.
 
@@ -104,6 +104,9 @@ Enemies can't go on the Blacklist (they go on the kill list), and neither can gu
 | `/kos plates` | Turn on enemy nameplates, so enemies are spotted as soon as they're in range. |
 | `/kos options` | Open the options. |
 | `/kos sync` | Compare lists with the guild now. You shouldn't need this: it happens on its own at login. |
+| `/kos me` | Your own full name, and what your guild sees. |
+| `/kos surname <name>` | Look up someone's surname (no name: your target's, or yours). |
+| `/kos surnames` | Every guildmate's full name the kill list knows. |
 | `/kos test` | Show a test warning. |
 | `/kos move` | Move the warning banner. |
 | `/kos status` | What the addon can see. Handy for bug reports. |
@@ -116,7 +119,7 @@ Turn each part of the warning on or off (banner, sounds, chat), the sound for ev
 
 ## Good to know
 
-- **Full names.** Players are shown by their full Forever name with their realm ("Name Realm"), the same as the game writes it, including players from your own realm.
+- **Full names.** Players are shown by their full Forever name, first name and surname ("Sabine Felfingers"), the same as the game writes it. The game's internal server name and "Unknown" are never shown. Each player's copy tells the guild their own full name when it syncs.
 - **Everyone shares one list.** Anyone with the addon can add or remove players, and it changes for the whole guild.
 - **Only enemies go on the list.** Players on your side can't be added: the addon checks the player itself, or by name your guild, your group and anyone it has seen on your side this session.
 - **Sharing only works within the guild**, through the game's hidden addon messages. Nothing is sent anywhere else.

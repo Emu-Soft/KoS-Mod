@@ -806,7 +806,7 @@ for i = 1, LIST_ROWS do
 		GameTooltip:AddLine(e.w or "No reason given", 1, 0.75, 0.75, true)
 		GameTooltip:AddLine("Added by " .. ns.SenderName(e.b) .. ", " .. ns.Ago(e.a), 0.6, 0.6, 0.6)
 		if e.seen then
-			GameTooltip:AddLine("Last seen " .. ns.Ago(e.seen) .. (e.sz and e.sz ~= "" and (" in " .. e.sz) or "") .. (e.sb and (" by " .. e.sb) or ""), 0.6, 0.6, 0.6, true)
+			GameTooltip:AddLine("Last seen " .. ns.Ago(e.seen) .. (e.sz and e.sz ~= "" and (" in " .. e.sz) or "") .. (e.sb and (" by " .. ns.SenderName(e.sb)) or ""), 0.6, 0.6, 0.6, true)
 		end
 		ns.AddStatsLines(GameTooltip, self.key)
 		GameTooltip:Show()

@@ -142,6 +142,25 @@ local function StripRealm(realm)
 	return realm
 end
 
+--[[
+Forever names. Every character has a surname ("Sabine Felfingers"). The
+game gives it as the second half of a name, where retail WoW puts the
+realm: UnitName gives other players' surnames as their "realm", the guild
+roster writes "Sabine-Felfingers", and guild messages arrive from
+"Sabine Felfingers-Unknown". The game's own realm functions only give an
+internal server name ("CAMWOWAU1Realm2PvP") or nothing ("Unknown"), and
+UnitName("player") gives your first name alone, so before 1.4.1 your
+own name went out as "Kain-CAMWOWAU1Realm2PvP" and guild messages showed
+as "Sabine felfingers Unknown".
+
+Keys stay "name-<second half>" in lower case, as before, so every version
+in the guild still agrees on them. Only what's shown changed: the server
+name and "Unknown" are never shown as a surname, your own surname comes
+from GetUnitName("player", true), and guildmates' surnames come from the
+roster, their messages and the N message each copy sends with its hello.
+--]]
+
+-- The game's name for this server (internal, not a surname).
 function ns.MyRealm()
 	local r = Plain(GetNormalizedRealmName and GetNormalizedRealmName())
 	r = StripRealm(r)
@@ -149,13 +168,103 @@ function ns.MyRealm()
 	return r or "Unknown"
 end
 
+-- Is this second half of a name not a real surname: missing, "Unknown",
+-- the server's name, or anything with a digit in it (server names have
+-- them, surnames never do)?
+function ns.IsJunkRealm(r)
+	r = StripRealm(r)
+	if not r then return true end
+	local low = r:lower()
+	if low == "unknown" or r:find("%d") then return true end
+	return low == ns.MyRealm():lower()
+end
+
+-- First letter up, the rest as given ("felfingers" -> "Felfingers").
+local function Cap(s)
+	if type(s) ~= "string" or s == "" then return s end
+	local first = s:sub(1, 1)
+	if first:byte() < 128 then return first:upper() .. s:sub(2) end
+	return s
+end
+
 function ns.MyName()
 	local n = ns.PlainText(UnitName("player"))
 	return n or "Unknown"
 end
 
+-- Any written name ("Sabine-Felfingers", "Sabine Felfingers-Unknown",
+-- "Kain-CAMWOWAU1Realm2PvP", "Sabine felfingers Unknown", "Sabine") ->
+-- "Sabine", "Felfingers" (or nil when there's no real surname in it).
+function ns.ParseName(s)
+	s = ns.PlainText(s)
+	if type(s) ~= "string" then return nil end
+	local words = {}
+	for w in s:gsub("%-", " "):gmatch("%S+") do words[#words + 1] = w end
+	if not words[1] then return nil end
+	local surname
+	for i = 2, #words do
+		if not ns.IsJunkRealm(words[i]) then surname = Cap(words[i]) break end
+	end
+	return ns.ProperName(words[1]), surname
+end
+
+-- Surnames of the people on our side (you, your guild), by first name in
+-- lower case; false when two different people share a first name.
+function ns.LearnSurname(name, surname)
+	local db = ns.db
+	if not db or type(db.people) ~= "table" then return end
+	if type(name) ~= "string" or name == "" or ns.IsJunkRealm(surname) then return end
+	surname = Cap(StripRealm(surname))
+	local k = name:lower()
+	local had = db.people[k]
+	if had == nil then
+		db.people[k] = surname
+	elseif had and had:lower() ~= surname:lower() then
+		db.people[k] = false
+	end
+end
+
+function ns.KnownSurname(name)
+	local db = ns.db
+	if not db or type(db.people) ~= "table" or type(name) ~= "string" then return nil end
+	return db.people[name:lower()] or nil
+end
+
+-- Your own surname, from the game ("Kain Mercer" -> "Mercer").
+local mySurname
+function ns.MySurname()
+	if mySurname then return mySurname end
+	local me = ns.MyName()
+	if GetUnitName then
+		local ok, full = pcall(GetUnitName, "player", true)
+		local n, s = ns.ParseName(ok and full or nil)
+		if n and s and n:lower() == me:lower() then
+			mySurname = s
+			ns.LearnSurname(me, s)
+			return s
+		end
+	end
+	return nil
+end
+
+-- You, as everyone else writes you: "Kain-Mercer" (the server's name in
+-- place of the surname only while the game hasn't given it yet).
 function ns.MyFullName()
-	return ns.MyName() .. "-" .. ns.MyRealm()
+	return ns.MyName() .. "-" .. (ns.MySurname() or ns.MyRealm())
+end
+
+-- Is this name you? A missing or junk surname counts as yours.
+function ns.IsMe(name, surname)
+	if type(name) ~= "string" or name:lower() ~= ns.MyName():lower() then return false end
+	local mine = ns.MySurname()
+	if not mine or ns.IsJunkRealm(surname) then return true end
+	return StripRealm(surname):lower() == mine:lower()
+end
+
+function ns.IsMyKey(key)
+	if type(key) ~= "string" then return false end
+	local name, rest = key:match("^([^%-]+)%-(.*)$")
+	return ns.IsMe(name or key, rest)
 end
 
 -- "bob" -> "Bob" (first letter up, rest down; letters beyond plain ASCII
@@ -169,8 +278,8 @@ function ns.ProperName(name)
 	return name
 end
 
--- "Name-Realm", "Name Realm" (how Forever shows it) or "Name" -> name,
--- realm (realm defaults to ours).
+-- "Name-Surname", "Name Surname" (how Forever shows it) or "Name" ->
+-- name, surname (the server's name when there's none).
 function ns.SplitName(full)
 	if type(full) ~= "string" then return nil end
 	full = full:gsub("^%s+", ""):gsub("%s+$", "")
@@ -179,18 +288,35 @@ function ns.SplitName(full)
 	if not name then name = full end
 	name = ns.Clean(name, 48)
 	if not name or name:find(" ") then return nil end
-	return ns.ProperName(name), StripRealm(realm) or ns.MyRealm()
+	return ns.ProperName(name), Cap(StripRealm(realm)) or ns.MyRealm()
 end
 
+-- (Keys are made exactly as in every earlier version, junk and all, so
+-- all copies in the guild keep filing a player under the same key.)
 function ns.Key(name, realm)
 	return (name .. "-" .. (StripRealm(realm) or ns.MyRealm())):lower()
 end
 
--- A player's full name the way Forever writes it: "Name Realm", for
--- players from our own realm too.
+-- An entry for this player on a list (get = ns.Get or ns.GetBlack), and
+-- its key. Someone added by first name only (no surname known then) is
+-- keyed by the server's name; they're still found once seen in full.
+function ns.LookUp(get, name, realm)
+	local key = ns.Key(name, realm)
+	local e = get(key)
+	if e or ns.IsJunkRealm(realm) then return e, key end
+	for _, other in ipairs({ ns.Key(name, nil), (name .. "-unknown"):lower() }) do
+		e = get(other)
+		if e then return e, other end
+	end
+	return nil, key
+end
+
+-- A player's full name the way Forever writes it: "Name Surname", or just
+-- "Name" when the surname isn't known (never the server's name).
 function ns.FullName(name, realm)
 	if type(name) ~= "string" then return "?" end
-	return ns.ProperName(name) .. " " .. (StripRealm(realm) or ns.MyRealm())
+	if ns.IsJunkRealm(realm) then return ns.ProperName(name) end
+	return ns.ProperName(name) .. " " .. Cap(StripRealm(realm))
 end
 
 -- How a player is shown everywhere in the addon.
@@ -199,10 +325,10 @@ function ns.DisplayName(e)
 	return ns.FullName(e.n, e.r)
 end
 
--- What /targetexact needs: "Name" for our realm, "Name Realm" otherwise.
--- With a hyphen ("Xal-Thorn"), /targetexact finds no one.
+-- What /targetexact needs: "Name Surname", or "Name" when the surname
+-- isn't known. With a hyphen ("Xal-Thorn"), /targetexact finds no one.
 function ns.TargetName(e)
-	if e.r and e.r:lower() ~= ns.MyRealm():lower() then
+	if not ns.IsJunkRealm(e.r) then
 		return e.n .. " " .. e.r
 	end
 	return e.n
@@ -219,11 +345,15 @@ function ns.ColorName(e)
 	return string.format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, ns.DisplayName(e))
 end
 
--- "Name-Realm" or "Name" (a guild sender, or who added an entry) -> "Name Realm".
+-- Someone on our side (a guild sender, who added an entry, who saw
+-- someone), however it was written -> "Name Surname", the surname filled
+-- in from what we know when the text doesn't have it.
 function ns.SenderName(sender)
 	if type(sender) ~= "string" then return "?" end
-	local name, realm = sender:match("^([^%-]+)%-(.+)$")
-	return ns.FullName(name or sender, realm)
+	local name, surname = ns.ParseName(sender)
+	if not name then return "?" end
+	surname = surname or (ns.IsMe(name) and ns.MySurname()) or ns.KnownSurname(name)
+	return surname and (name .. " " .. surname) or name
 end
 
 function ns.Ago(t)
@@ -267,6 +397,7 @@ function ns.InitDB()
 	if type(db.black) ~= "table" then db.black = {} end
 	if type(db.settings) ~= "table" then db.settings = {} end
 	if type(db.pos) ~= "table" then db.pos = {} end
+	if type(db.people) ~= "table" then db.people = {} end
 	for k, v in pairs(ns.DEFAULTS) do
 		if db.settings[k] == nil then db.settings[k] = v end
 	end
@@ -284,6 +415,18 @@ function ns.InitDB()
 		if type(g) ~= "table" or type(g.n) ~= "string" or type(g.t) ~= "number" then
 			db.guilds[key] = nil
 		end
+	end
+	-- 1.4.1: "last seen by" names saved as "Sabine felfingers Unknown" or
+	-- "Kain CAMWOWAU1Realm2PvP" lose the server name and get their capital
+	-- back. (Only this PC keeps these; the shared fields are left as they
+	-- are and shown tidied instead, so every copy keeps the same list.)
+	if (tonumber(db.namesFixed) or 0) < 1 then
+		for _, list in ipairs({ db.entries, db.black }) do
+			for _, e in pairs(list) do
+				if type(e.sb) == "string" then e.sb = ns.SenderName(e.sb) end
+			end
+		end
+		db.namesFixed = 1
 	end
 	ns.InvalidateHashes()
 end

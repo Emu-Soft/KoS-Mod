@@ -4,7 +4,14 @@ Newest first. Each version has up to three sections: New, Changed, Fixed. The re
 
 ## Unreleased
 
+### New
+- `/kos me` shows your own full name and what your guild sees. `/kos surname Name` looks up someone's surname (on its own, your target's), and `/kos surnames` lists every guildmate's full name the kill list knows.
+- Each player's copy now tells the guild their own full name, straight from the game, whenever it syncs.
+
 ### Fixed
+- Names show the player's real surname. Your own name used to show with the server's code name ("Kain CAMWOWAU1Realm2PvP") and guildmates who spotted someone had a stray "Unknown" on the end ("Sabine felfingers Unknown"). Older entries are shown tidied too, and "last seen by" names are cleaned up once at login.
+- Someone put on the list by first name only is still recognised when you see them with their surname.
+- Your own messages, sent from your full name, are recognised as yours again.
 - The Horde Scum Nearby window is back to its old width, and only grows (up to a point) when a name needs the room, instead of always being wider since 1.4.0.
 
 ## 1.4.0
