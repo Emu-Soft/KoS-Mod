@@ -2,6 +2,11 @@
 
 Newest first. Each version has up to three sections: New, Changed, Fixed. The release button builds each GitHub release's description from this file.
 
+## Unreleased
+
+### Changed
+- Guildmates in your party or raid no longer get a guild map dot: the game's own group markers follow them more closely. Everyone else in the guild still shows as before.
+
 ## 1.4.2
 
 ### New

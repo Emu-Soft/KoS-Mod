@@ -53,7 +53,8 @@ come back to us on GUILD and are skipped (our name in its Name,
 Name-Surname and Name-Realm forms; Forever names carry a surname, so a
 first name alone only counts as us when the text is the one we just sent).
 
-Drawing:
+Drawing (guildmates in our party or raid get no dot: the game's own group
+dots follow them more closely; see "your group" below):
   * World map: small class-coloured dots on WorldMapFrame's canvas,
     re-placed five times a second while the map is open (so zooming and
     changing maps follow) and straight away when a message arrives. A
@@ -452,6 +453,57 @@ function GM:OnMessage(prefix, text, channel, sender)
 	dirtyWorld, dirtyMini = true, true
 end
 
+-- ---- your group -------------------------------------------------------------
+-- Rev 293. Kain: "can we change it so it's disabled for party members? the
+-- blizzard version for party members updates more frequently, so we can
+-- defer to that. We should continue to show this for all other guildies
+-- as usual". Guildmates in our party or raid get no dot of ours (world map,
+-- OpenMap and minimap alike: the game's own group dots, and OpenMap's and
+-- Zmap's, follow them more closely); everyone else keeps theirs. We still
+-- send and still keep their positions (sending is what lets guildmates
+-- outside the group see us; /gmap status marks them "in your group"), and
+-- the dot comes back the moment they leave the group.
+-- The group's names are gathered on GROUP_ROSTER_UPDATE (and at login and
+-- each loading screen) in every form a sender can carry: Name-Surname
+-- (GetUnitName's "Name Surname" with a hyphen), Name-Realm, and the name
+-- alone. A name read as secret (inside instances, where we don't draw
+-- anyway) is simply skipped.
+local grouped = {}
+
+local function AddName(set, name)
+	name = Plain(name)
+	if type(name) ~= "string" or name == "" then return end
+	set[name] = true
+	set[(name:gsub(" ", "-"))] = true
+end
+
+local function ReadGroup()
+	local set = {}
+	local raid = Plain(Call(IsInRaid)) == true
+	local count = raid and (Plain(Call(GetNumGroupMembers)) or 0) or 4
+	if type(count) ~= "number" then count = 0 end
+	for i = 1, math.min(count, 40) do
+		local unit = (raid and "raid" or "party") .. i
+		if Plain(Call(UnitExists, unit)) == true then
+			AddName(set, Call(GetUnitName, unit, true))
+			local name, realm = Call(UnitName, unit)
+			name, realm = Plain(name), Plain(realm)
+			if type(name) == "string" and name ~= "" then
+				AddName(set, name)
+				if type(realm) == "string" and realm ~= "" then AddName(set, name .. "-" .. realm:gsub(" ", "")) end
+			end
+		end
+	end
+	grouped = set
+	dirtyWorld, dirtyMini = true, true
+end
+GM.ReadGroup = ReadGroup
+
+local function InMyGroup(sender)
+	return grouped[sender] == true or grouped[(sender:gsub(" ", "-"))] == true
+end
+GM.InMyGroup = InMyGroup
+
 -- ---- map maths --------------------------------------------------------------
 
 -- A member's position on another map (0..1, may fall outside), or nil.
@@ -610,9 +662,11 @@ local function PlaceWorld()
 		local openMap = OpenMapStitched()
 		local artTop = openMap and Call(openMap.ArtTopLevel)
 		if type(artTop) ~= "number" then artTop = nil end
-		for _, e in pairs(members) do
+		for who, e in pairs(members) do
 			local x, y, inView
-			if openMap then
+			if InMyGroup(who) then
+				inView = false
+			elseif openMap then
 				x, y = OnOpenMap(openMap, e, shown)
 				inView = x and x >= -4 and x <= 5 and y >= -4 and y <= 5 -- the canvas clips the rest
 			else
@@ -673,9 +727,9 @@ local function PlaceMini()
 			facing = Plain(Call(GetPlayerFacing))
 			if type(facing) ~= "number" then radius = nil end -- can't turn the dots: hide them
 		end
-		for _, e in pairs(members) do
+		for who, e in pairs(members) do
 			local x, y
-			if radius then x, y = OnMap(e, pm) end
+			if radius and not InMyGroup(who) then x, y = OnMap(e, pm) end
 			if x then
 				local east, north = (x - px) * ww, (py - y) * wh
 				if facing then
@@ -761,8 +815,9 @@ function GM:Status()
 		Print(string.format("Zmap users in the guild: also sending Zmap's line (%d sent, %d received).", stats.zmapSent, stats.zmapReceived))
 	end
 	local list = {}
-	for _, e in pairs(members) do
-		list[#list + 1] = string.format("%s (%s, %s)", e.name, MapName(e.map), Ago(e.at))
+	for who, e in pairs(members) do
+		list[#list + 1] = string.format("%s (%s, %s%s)", e.name, MapName(e.map), Ago(e.at),
+			InMyGroup(who) and ", in your group" or "")
 	end
 	table.sort(list)
 	Print(#list > 0 and ("guildmates on the map: " .. table.concat(list, ", ")) or "no guildmates sharing right now.")
@@ -818,6 +873,9 @@ local function Start()
 	end
 	Register("CHAT_MSG_ADDON")
 	Register("ADDON_LOADED") -- the world map may load later
+	Register("GROUP_ROSTER_UPDATE")
+	Register("PLAYER_ENTERING_WORLD")
+	ReadGroup()
 	SetUpWorldMap()
 	SetUpMinimap()
 	if C_Timer and C_Timer.NewTicker then
@@ -832,6 +890,8 @@ events:SetScript("OnEvent", Guard("event", function(_, event, ...)
 		GM:OnMessage(...)
 	elseif event == "ADDON_LOADED" then
 		SetUpWorldMap()
+	elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
+		ReadGroup()
 	end
 end))
 Register("PLAYER_LOGIN")
