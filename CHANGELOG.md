@@ -2,7 +2,7 @@
 
 Newest first. Each version has up to three sections: New, Changed, Fixed. The release button builds each GitHub release's description from this file.
 
-## Unreleased
+## 1.4.4
 
 ### Changed
 - Battlegrounds and arenas no longer count towards your wins and losses. Fights there come thick and fast against whoever is in the match, so they would swamp your record from the open world. Enemies you see there are still remembered as seen; only the wins and losses (and the "you killed" / "killed by" chat lines) are left out.
