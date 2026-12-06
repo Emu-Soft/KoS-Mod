@@ -490,6 +490,47 @@ Fire(W, "CHAT_MSG_COMBAT_HONOR_GAIN", "Stabby dies, honorable kill Rank: Scout (
 Check(W.ns.Enemy(sk).w == 1, "an honourable kill counts as a win")
 Fire(W, "CHAT_MSG_COMBAT_HONOR_GAIN", "Stabby dies, honorable kill Rank: Scout (Estimated Honor Points: 12)")
 Check(W.ns.Enemy(sk).w == 1, "and isn't counted twice")
+-- Battlegrounds and arenas: sightings kept, no wins or losses
+for _, k in ipairs({ "UnitExists", "UnitIsPlayer", "UnitName", "UnitClass", "UnitLevel", "UnitIsEnemy",
+  "UnitIsDeadOrGhost", "UnitAffectingCombat", "UnitIsUnit", "GetRealZoneText", "C_NamePlate" }) do
+  W.env[k] = wenv[k]
+end
+local where = "pvp"
+W.env.IsInInstance = function() return where ~= "none", where end
+for _, kind in ipairs({ "pvp", "arena" }) do
+  where = kind
+  for k in pairs(dead) do dead[k] = nil end
+  for k in pairs(targets) do targets[k] = nil end
+  Run(61)
+  local sw, sl, fw, ftimes = W.ns.Enemy(sk).w, W.ns.Enemy(sk).l, W.ns.Enemy(fk).w, W.ns.Enemy(fk).times
+  W.log = {}
+  inCombat = true targets.player = "nameplate2" targets.nameplate1 = "player" Run(1)
+  dead.Frosty = true Run(1)
+  Check(W.ns.Enemy(fk).w == fw, kind .. ": killing an enemy I was fighting isn't a win (" .. tostring(W.ns.Enemy(fk).w) .. ")")
+  Fire(W, "PLAYER_DEAD") Run(1)
+  Check(W.ns.Enemy(sk).l == sl, kind .. ": dying while Stabby targets me isn't a loss")
+  Fire(W, "CHAT_MSG_COMBAT_HONOR_GAIN", "Stabby dies, honorable kill Rank: Scout (Estimated Honor Points: 12)")
+  Check(W.ns.Enemy(sk).w == sw, kind .. ": an honourable kill isn't a win")
+  local chatted = false
+  for _, l in ipairs(W.log) do if l:find("killed") then chatted = true end end
+  Check(not chatted, kind .. ": no 'you killed' or 'killed by' lines")
+  Check(W.ns.Enemy(fk).last and W.ns.Enemy(fk).times >= ftimes, kind .. ": enemies are still recorded as seen")
+end
+-- Inside an instance whose type can't be read: nothing counts either
+where = "pvp"
+W.env.issecretvalue = function(v) return v == "pvp" end
+Check(W.ns.InBattleground(), "an unreadable instance type, inside, counts as a battleground")
+W.env.issecretvalue = nil
+-- Back in the open world, fights count again
+where = "none"
+for k in pairs(dead) do dead[k] = nil end
+for k in pairs(targets) do targets[k] = nil end
+Run(61)
+local fw = W.ns.Enemy(fk).w
+inCombat = true targets.player = "nameplate2" Run(1)
+dead.Frosty = true Run(1)
+Check(W.ns.Enemy(fk).w == fw + 1, "back in the open world a kill counts again (" .. tostring(W.ns.Enemy(fk).w) .. ")")
+inCombat = false
 
 ---------------------------------------------------------------- scenario 8b
 print("== 8b. the nearby window steps aside in dungeons and raids")

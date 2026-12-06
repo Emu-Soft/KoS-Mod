@@ -15,6 +15,13 @@ read on Forever, so they're worked out from what can be seen:
     fighting one) in the last few seconds; the one who targeted you last
     gets it.
 Each kill counts once, however many of these signals it sets off.
+
+Battlegrounds and arenas don't count: wins and losses there come thick
+and fast against whoever happens to be in the match, so they'd swamp
+your open-world record. Enemies you see there are still kept (sightings,
+class, guild); only the wins and losses are skipped. If the instance type
+can't be read but we're known to be inside an instance, nothing counts
+either (dungeons and raids have no enemy players to fight anyway).
 --]]
 
 local _, ns = ...
@@ -72,6 +79,16 @@ ns.Listen("DB_READY", function()
 	end
 end)
 
+-- In a battleground or arena (IsInInstance's type "pvp" or "arena")?
+local NO_SCORE_IN = { pvp = true, arena = true }
+local function InBattleground()
+	if not IsInInstance then return false end
+	local inside, kind = Call(IsInInstance)
+	if type(kind) == "string" then return NO_SCORE_IN[kind] == true end
+	return inside == true
+end
+ns.InBattleground = InBattleground
+
 local function Record(key, name, realm)
 	local enemies = ns.db.enemies
 	local rec = enemies[key]
@@ -89,7 +106,7 @@ ns.Score = Score
 
 local function Win(key, how)
 	local rec = ns.Enemy(key)
-	if not rec then return end
+	if not rec or InBattleground() then return end
 	if lastWin[key] and GetTime() - lastWin[key] < RECOUNT_AFTER then return end
 	lastWin[key] = GetTime()
 	engaged[key], attacker[key] = nil, nil
@@ -101,7 +118,8 @@ local function Win(key, how)
 	ns.Fire("STATS_CHANGED", key, how)
 end
 
--- Called for every enemy player seen (info from ns.ReadUnit).
+-- Called for every enemy player seen (info from ns.ReadUnit). In a
+-- battleground the sighting is kept but no fight is tracked.
 function ns.RecordEnemy(info, isNewcomer)
 	local key = ns.Key(info.name, info.realm)
 	local rec = Record(key, ns.ProperName(info.name), info.realm)
@@ -117,7 +135,7 @@ function ns.RecordEnemy(info, isNewcomer)
 	rec.g = info.guild or rec.g
 
 	local unit = info.unit
-	if not unit then return rec end
+	if not unit or InBattleground() then return rec end
 	local t = GetTime()
 	if Call(UnitIsUnit, unit .. "target", "player") then
 		engaged[key], attacker[key] = t, t
@@ -177,6 +195,7 @@ ns.On("CHAT_MSG_COMBAT_HONOR_GAIN", function(msg)
 end)
 
 ns.On("PLAYER_DEAD", function()
+	if InBattleground() then return end
 	local t = GetTime()
 	local bestKey, bestTime
 	for key, at in pairs(attacker) do
